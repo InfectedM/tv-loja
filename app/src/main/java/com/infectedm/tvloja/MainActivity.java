@@ -60,7 +60,7 @@ public class MainActivity extends Activity {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.addView(button("Add-ons", () -> show(addons)));
         bar.addView(button("Temas", () -> show(themes)));
-        bar.addView(button("Repor tema original", this::confirmReset));
+        bar.addView(button("Repor o meu tema", this::confirmReset));
         bar.addView(button("Atualizar lista", this::load));
         status = text(14, "#9AA0A6");
         status.setPadding(dp(16), 0, 0, 0);
@@ -151,10 +151,10 @@ public class MainActivity extends Activity {
     }
 
     private void confirmReset() {
-        new AlertDialog.Builder(this).setTitle("Repor o tema original?").setNegativeButton("Voltar", null)
+        new AlertDialog.Builder(this).setTitle("Repor o teu tema anterior?").setNegativeButton("Voltar", null)
                 .setPositiveButton("Repor", (d, w) -> run(() -> {
                     Themes.reset(this);
-                    return "Tema original reposto";
+                    return "O teu tema foi reposto";
                 })).show();
     }
 

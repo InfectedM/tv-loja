@@ -48,3 +48,25 @@ index 8c17657e..cc7a8f2e 100644
      /** Launcher settings' change count (Config.SETTINGS_REVISION_KEY); onResume rebuilds Home when it moved. */
      private long settingsRevision() {
          return getSharedPreferences(Config.SETTINGS_NAME, MODE_PRIVATE).getLong(Config.SETTINGS_REVISION_KEY, 0);
+diff --git a/launcher/app/src/main/java/com/gathin/tvhome/ThemeProvider.java b/launcher/app/src/main/java/com/gathin/tvhome/ThemeProvider.java
+index 183f9c18..60104001 100644
+--- a/launcher/app/src/main/java/com/gathin/tvhome/ThemeProvider.java
++++ b/launcher/app/src/main/java/com/gathin/tvhome/ThemeProvider.java
+@@ -59,7 +59,16 @@ public class ThemeProvider extends ContentProvider {
+ 
+     @Override public boolean onCreate() { return true; }
+     @Override public String getType(Uri uri) { return null; }
+-    @Override public Cursor query(Uri uri, String[] p, String s, String[] a, String o) { return null; }
++    /** The names in the wallpaper collection, so a caller can back it up before replacing it (tv-loja). */
++    @Override
++    public Cursor query(Uri uri, String[] p, String s, String[] a, String o) {
++        File dir = Config.dir(getContext());
++        if (dir == null || !ThemeFiles.isCollection(uri.getPathSegments())) return null;
++        android.database.MatrixCursor names = new android.database.MatrixCursor(new String[]{"name"});
++        File[] files = new File(dir, ThemeFiles.WALLPAPERS).listFiles();
++        if (files != null) for (File f : files) names.addRow(new Object[]{f.getName()});
++        return names;
++    }
+     @Override public Uri insert(Uri uri, ContentValues values) { return null; }
+     @Override public int update(Uri uri, ContentValues v, String s, String[] a) { return 0; }
+ }
