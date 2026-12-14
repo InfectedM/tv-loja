@@ -1,12 +1,11 @@
 package com.infectedm.tvloja;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -14,8 +13,9 @@ import android.util.LruCache;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.AdapterView;
 import android.widget.BaseAdapter;
-import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.GridView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -37,7 +37,10 @@ public class MainActivity extends Activity {
     /** What "Atualizar tudo" still has to install, one confirmation at a time. */
     private static final List<Item> queue = new ArrayList<>();
     private static MainActivity visible;
-    private Button updates;
+    private TextView updates, tabAddons, tabThemes, focusName, focusDesc;
+    private GridView grid;
+    private View glow;
+    private int glowColor;
     private final ExecutorService images = Executors.newFixedThreadPool(2);
     private final ExecutorService work = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -55,38 +58,114 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        FrameLayout screen = new FrameLayout(this);
+        screen.setBackgroundColor(Ui.NIGHT);
+        glow = new View(this);
+        screen.addView(glow, new FrameLayout.LayoutParams(-1, dp(360)));
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.parseColor("#0E1014"));
-        root.setPadding(dp(32), dp(20), dp(32), 0);
+        root.setPadding(dp(48), dp(26), dp(48), 0);
 
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.addView(button("Add-ons", () -> show(addons)));
-        bar.addView(button("Temas", () -> show(themes)));
-        bar.addView(button("Repor o meu tema", this::confirmReset));
-        bar.addView(button("Atualizar lista", this::load));
-        updates = button("", this::confirmUpdates);
+        TextView title = Ui.text(this, 24, Ui.TEXT, 500);
+        title.setText("Loja");
+        add(bar, title, 24);
+        add(bar, tabAddons = Ui.pill(this, "Add-ons", 0, Ui.MUTED, () -> show(addons)), 4);
+        add(bar, tabThemes = Ui.pill(this, "Temas", 0, Ui.MUTED, () -> show(themes)), 4);
+        status = Ui.text(this, 13, Ui.MUTED, 400);
+        status.setPadding(dp(12), 0, 0, 0);
+        status.setSingleLine(true);
+        bar.addView(status, new LinearLayout.LayoutParams(0, -2, 1));
+        updates = Ui.pill(this, "", Ui.AMBER, Ui.NIGHT, this::confirmUpdates);
         updates.setVisibility(View.GONE);
-        bar.addView(updates);
-        status = text(14, "#9AA0A6");
-        status.setPadding(dp(16), 0, 0, 0);
-        bar.addView(status);
+        add(bar, updates, 8);
+        add(bar, Ui.pill(this, "Repor o meu tema", 0x14FFFFFF, Ui.TEXT, this::confirmReset), 8);
+        add(bar, Ui.pill(this, "Atualizar lista", 0x14FFFFFF, Ui.TEXT, this::load), 0);
         root.addView(bar);
 
-        GridView grid = new GridView(this);
+        focusName = Ui.text(this, 40, Ui.TEXT, 200);
+        focusName.setSingleLine(true);
+        focusName.setPadding(0, dp(24), 0, 0);
+        root.addView(focusName);
+        focusDesc = Ui.text(this, 14, Ui.MUTED, 400);
+        focusDesc.setSingleLine(true);
+        focusDesc.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        focusDesc.setPadding(0, dp(6), dp(240), dp(6));
+        root.addView(focusDesc);
+
+        grid = new GridView(this);
         grid.setNumColumns(4);
-        grid.setVerticalSpacing(dp(16));
-        grid.setHorizontalSpacing(dp(16));
-        grid.setPadding(0, dp(16), 0, dp(16));
+        grid.setVerticalSpacing(dp(18));
+        grid.setHorizontalSpacing(dp(20));
+        grid.setPadding(0, dp(14), 0, dp(32));
         grid.setClipToPadding(false);
-        grid.setSelector(R.drawable.selector);
-        grid.setDrawSelectorOnTop(true);
+        grid.setClipChildren(false);
+        grid.setVerticalScrollBarEnabled(false);
+        grid.setSelector(android.R.color.transparent);
         grid.setAdapter(adapter);
         grid.setOnItemClickListener((p, v, pos, id) -> detail(shown.get(pos)));
+        grid.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
+                focusChanged();
+            }
+
+            @Override public void onNothingSelected(AdapterView<?> p) {
+                focusChanged();
+            }
+        });
+        grid.setOnFocusChangeListener((v, has) -> focusChanged());
         root.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1));
-        setContentView(root);
+        screen.addView(root);
+        setContentView(screen);
+        show(addons);
         load();
+    }
+
+    private void add(LinearLayout row, View v, int gapDp) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+        p.rightMargin = dp(gapDp);
+        row.addView(v, p);
+    }
+
+    private Item focused() {
+        if (shown.isEmpty()) return null;
+        int i = grid.getSelectedItemPosition();
+        return shown.get(i >= 0 && i < shown.size() ? i : 0);
+    }
+
+    /** The big name, the line under it, the glow and which cover is lifted all follow the selection. */
+    private void focusChanged() {
+        Item item = focused();
+        focusName.setText(item == null ? "" : item.name);
+        focusDesc.setText(item == null ? "" : item.desc);
+        for (int i = 0; i < grid.getChildCount(); i++) {
+            lift(grid.getChildAt(i), grid.getFirstVisiblePosition() + i, true);
+        }
+        Bitmap cover = item == null ? null : cache.get(base + item.image);
+        tint(cover == null ? 0xFF3A3F63 : Bitmap.createScaledBitmap(cover, 1, 1, true).getPixel(0, 0));
+    }
+
+    private void tint(int color) {
+        if (color == glowColor) return;
+        glowColor = color;
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{(color & 0x00FFFFFF) | 0x59000000, color & 0x00FFFFFF});
+        glow.setBackground(d);
+    }
+
+    private void lift(View cell, int position, boolean animate) {
+        View cover = ((LinearLayout) cell).getChildAt(0);
+        boolean on = grid.hasFocus() && position == grid.getSelectedItemPosition();
+        cover.setForeground(on ? Ui.ring(this, 12) : null);
+        float scale = on ? 1.07f : 1f;
+        if (animate) cover.animate().scaleX(scale).scaleY(scale).setDuration(140);
+        else {
+            cover.setScaleX(scale);
+            cover.setScaleY(scale);
+        }
+        ((TextView) ((LinearLayout) cell).getChildAt(1)).setTextColor(on ? Ui.TEXT : Ui.MUTED);
     }
 
     @Override
@@ -117,6 +196,7 @@ public class MainActivity extends Activity {
                     apps.addAll(p);
                     show(shown);
                     markUpdates();
+                    grid.requestFocus();
                 });
             } catch (Exception e) {
                 ui.post(() -> status.setText("Sem lista: " + e.getMessage()));
@@ -132,8 +212,11 @@ public class MainActivity extends Activity {
 
     private void show(List<Item> list) {
         shown = list;
-        status.setText(list.size() + (list == addons ? " add-ons" : " temas"));
+        tabAddons.setSelected(list == addons);
+        tabThemes.setSelected(list == themes);
+        status.setText(list.isEmpty() ? "" : list.size() + (list == addons ? " add-ons" : " temas"));
         adapter.notifyDataSetChanged();
+        grid.post(this::focusChanged);
     }
 
     private List<Item> pending() {
@@ -149,15 +232,13 @@ public class MainActivity extends Activity {
     private void confirmUpdates() {
         List<Item> found = pending();
         StringBuilder names = new StringBuilder();
-        for (Item i : found) names.append("\n• ").append(i.name);
-        new AlertDialog.Builder(this).setTitle("Há atualizações")
-                .setMessage("O Android pede confirmação em cada uma." + names)
-                .setNegativeButton("Depois", null)
-                .setPositiveButton("Atualizar", (d, w) -> {
+        for (Item i : found) names.append(names.length() == 0 ? "" : ", ").append(i.name);
+        Ui.sheet(this, null, "Há atualizações", names + ".", "O Android pede confirmação em cada uma.",
+                new Ui.Action("Atualizar", () -> {
                     queue.clear();
                     queue.addAll(found);
                     next();
-                }).show();
+                }), new Ui.Action("Depois", null));
     }
 
     private void next() {
@@ -182,31 +263,31 @@ public class MainActivity extends Activity {
     }
 
     private void detail(Item item) {
-        String message = item.desc + "\n\n" + Math.max(1, item.size / 1024) + " KB"
-                + (item.needsPc ? "\nParte das funções precisa de um passo no PC." : "");
-        AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle(item.name).setMessage(message)
-                .setNegativeButton("Voltar", null);
+        List<Ui.Action> actions = new ArrayList<>();
         if (item.theme) {
-            d.setPositiveButton("Aplicar", (x, y) -> fetch(item));
+            actions.add(new Ui.Action("Aplicar", () -> fetch(item)));
         } else {
             long have = installedVersion(item.pkg);
             if (have < item.versionCode) {
-                d.setPositiveButton(have < 0 ? "Instalar" : "Atualizar", (x, y) -> fetch(item));
+                actions.add(new Ui.Action(have < 0 ? "Instalar" : "Atualizar", () -> fetch(item)));
             } else {
                 Intent open = getPackageManager().getLeanbackLaunchIntentForPackage(item.pkg);
-                if (open != null) d.setPositiveButton("Abrir", (x, y) -> startActivity(open));
-                d.setNeutralButton("Reinstalar", (x, y) -> fetch(item));
+                if (open != null) actions.add(new Ui.Action("Abrir", () -> startActivity(open)));
+                actions.add(new Ui.Action("Reinstalar", () -> fetch(item)));
             }
         }
-        d.show();
+        actions.add(new Ui.Action("Voltar", null));
+        Ui.sheet(this, cache.get(base + item.image), item.name, item.desc,
+                item.needsPc ? "Parte das funções precisa de um passo no PC." : null,
+                actions.toArray(new Ui.Action[0]));
     }
 
     private void confirmReset() {
-        new AlertDialog.Builder(this).setTitle("Repor o teu tema anterior?").setNegativeButton("Voltar", null)
-                .setPositiveButton("Repor", (d, w) -> run(() -> {
+        Ui.sheet(this, null, "Repor o teu tema anterior?", "Volta ao que a TV tinha antes do primeiro tema da loja.",
+                null, new Ui.Action("Repor", () -> run(() -> {
                     Themes.reset(this);
                     return "O teu tema foi reposto";
-                })).show();
+                })), new Ui.Action("Voltar", null));
     }
 
     private void fetch(Item item) {
@@ -267,20 +348,22 @@ public class MainActivity extends Activity {
             if (cell == null) {
                 cell = new LinearLayout(MainActivity.this);
                 cell.setOrientation(LinearLayout.VERTICAL);
-                cell.setPadding(dp(6), dp(6), dp(6), dp(6));
+                cell.setClipChildren(false);
                 ImageView image = new ImageView(MainActivity.this);
                 image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                image.setBackgroundColor(Color.parseColor("#1B1E24"));
-                cell.addView(image, new LinearLayout.LayoutParams(-1, dp(112)));
-                TextView name = text(15, "#FFFFFF");
+                image.setBackground(Ui.round(MainActivity.this, Ui.SURFACE, 12));
+                Ui.corners(image, 12);
+                cell.addView(image, new LinearLayout.LayoutParams(-1, dp(113)));
+                TextView name = Ui.text(MainActivity.this, 13, Ui.MUTED, 400);
                 name.setSingleLine(true);
-                name.setPadding(0, dp(6), 0, 0);
+                name.setPadding(dp(2), dp(11), 0, 0);
                 cell.addView(name);
             }
             Item item = shown.get(i);
             boolean installed = !item.theme && installedVersion(item.pkg) >= 0;
-            ((TextView) cell.getChildAt(1)).setText(installed ? "✓ " + item.name : item.name);
+            ((TextView) cell.getChildAt(1)).setText(installed ? item.name + "  ✓" : item.name);
             picture((ImageView) cell.getChildAt(0), base + item.image);
+            lift(cell, i, false);
             return cell;
         }
     }
@@ -302,6 +385,8 @@ public class MainActivity extends Activity {
                 cache.put(url, b);
                 ui.post(() -> {
                     if (url.equals(view.getTag())) view.setImageBitmap(b);
+                    Item now = focused();
+                    if (now != null && url.equals(base + now.image)) focusChanged();
                 });
             } catch (Exception ignored) {
                 // no picture: the name is still there
@@ -309,22 +394,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    private Button button(String label, Runnable action) {
-        Button b = new Button(this);
-        b.setText(label);
-        b.setAllCaps(false);
-        b.setOnClickListener(v -> action.run());
-        return b;
-    }
-
-    private TextView text(int sp, String color) {
-        TextView t = new TextView(this);
-        t.setTextSize(sp);
-        t.setTextColor(Color.parseColor(color));
-        return t;
-    }
-
     private int dp(int v) {
-        return Math.round(v * getResources().getDisplayMetrics().density);
+        return Ui.dp(this, v);
     }
 }
