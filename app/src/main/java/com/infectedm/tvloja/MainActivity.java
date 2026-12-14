@@ -160,8 +160,10 @@ public class MainActivity extends Activity {
 
     private void fetch(Item item) {
         run(() -> {
-            File file = Net.verified(base + item.file, item.sha256, new File(getCacheDir(), item.file));
+            // A name of our own: nothing from the catalog decides where the download is written.
+            File file = File.createTempFile("dl", item.theme ? ".zip" : ".apk", getCacheDir());
             try {
+                Net.verified(base + item.file, item.sha256, file);
                 if (item.theme) {
                     Themes.apply(this, file);
                     return "Tema aplicado. Carrega em Home para ver.";
