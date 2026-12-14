@@ -1,0 +1,7 @@
+dist/
+build/
+app/build/
+.gradle/
+local.properties
+__pycache__/
+*.keystore
