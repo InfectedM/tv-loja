@@ -45,11 +45,8 @@ final class Themes {
         if (config == null) throw new IOException("tema sem config.json");
         ContentResolver cr = ctx.getContentResolver();
         File own = backupOnce(ctx, cr);
-        File ownConfig = new File(own, "config.json");
-        String mine = ownConfig.exists()
-                ? new String(Files.readAllBytes(ownConfig.toPath()), StandardCharsets.UTF_8) : null;
-        files.put("config.json", ThemeRules.merge(new String(config, StandardCharsets.UTF_8), mine)
-                .getBytes(StandardCharsets.UTF_8));
+        files.put("config.json", ThemeRules.merge(new String(config, StandardCharsets.UTF_8),
+                current(cr), text(new File(own, "config.json"))).getBytes(StandardCharsets.UTF_8));
         clear(cr);
         for (Map.Entry<String, byte[]> f : files.entrySet()) write(cr, f.getKey(), f.getValue());
         bump(cr);
@@ -60,11 +57,35 @@ final class Themes {
         ContentResolver cr = ctx.getContentResolver();
         File own = new File(ctx.getFilesDir(), "own-theme");
         if (!own.isDirectory()) throw new IOException("ainda não aplicaste nenhum tema");
+        String backup = text(new File(own, "config.json"));
+        String now = current(cr);
+        String restored;
+        try {
+            restored = ThemeRules.restore(backup == null ? "{}" : backup, now);
+        } catch (org.json.JSONException e) {
+            throw new IOException(e);
+        }
         clear(cr);
-        for (String path : new String[]{"config.json", "wallpaper.jpg"}) restore(cr, own, path);
+        if (!"{}".equals(restored)) write(cr, "config.json", restored.getBytes(StandardCharsets.UTF_8));
+        restore(cr, own, "wallpaper.jpg");
         String[] pictures = new File(own, "wallpapers").list();
         if (pictures != null) for (String name : pictures) restore(cr, own, "wallpapers/" + name);
         bump(cr);
+    }
+
+    private static String text(File f) throws IOException {
+        return f.exists() ? new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8) : null;
+    }
+
+    /** The config on the TV now, or null when there is none. */
+    private static String current(ContentResolver cr) throws IOException {
+        try (InputStream in = cr.openInputStream(Uri.withAppendedPath(BASE, "config.json"))) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            Net.copy(in, out);
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        } catch (FileNotFoundException e) {
+            return null;
+        }
     }
 
     private static void restore(ContentResolver cr, File own, String path) throws IOException {

@@ -19,5 +19,9 @@ public class InstallReceiver extends BroadcastReceiver {
         String text = status == PackageInstaller.STATUS_SUCCESS ? "Instalado"
                 : "Não instalado: " + intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
         Toast.makeText(ctx, text, Toast.LENGTH_LONG).show();
+        if (status == PackageInstaller.STATUS_SUCCESS && Updates.LAUNCHER.equals(intent.getStringExtra("pkg"))) {
+            KeyServices.restore(ctx);
+        }
+        MainActivity.installed(status == PackageInstaller.STATUS_SUCCESS);
     }
 }

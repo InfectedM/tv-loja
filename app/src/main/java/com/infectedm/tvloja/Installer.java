@@ -27,7 +27,7 @@ final class Installer {
                 Net.copy(in, out);
                 session.fsync(out);
             }
-            Intent status = new Intent(ctx, InstallReceiver.class);
+            Intent status = new Intent(ctx, InstallReceiver.class).putExtra("pkg", expectedPackage);
             // Mutable: the system fills in the result and the confirmation screen to show.
             int flags = PendingIntent.FLAG_UPDATE_CURRENT
                     | (android.os.Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);

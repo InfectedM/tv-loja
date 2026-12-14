@@ -16,6 +16,15 @@ adb shell appops set com.infectedm.tvloja REQUEST_INSTALL_PACKAGES allow        
 - Antes do primeiro tema, a loja guarda o que a TV tinha; **Repor o meu tema** volta a esse.
 - Um tema nunca muda a dock, as apps escondidas, a app de TV em direto, o painel de definições nem o relógio de inatividade.
 
+## Atualizações
+
+A loja compara o que está instalado com a release mais recente e mostra **Atualizar tudo**: add-ons,
+launcher e a própria loja. O Android pede um OK em cada app.
+
+O launcher publicado não leva definições de ninguém. A dock, as apps escondidas e a app de TV em direto
+têm de estar no `config.json` da TV (`dock_apps`, `hidden_apps`, `live_tv_package`); um `theme.sh` corrido
+do PC substitui esse ficheiro. Se um launcher novo não arrancar, só o ADB o resolve.
+
 ## Publicar
 
 ```bash

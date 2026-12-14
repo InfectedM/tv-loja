@@ -9,15 +9,31 @@ final class ThemeRules {
     private static final String[] OWNER_KEYS = {"dock_apps", "hidden_apps", "live_tv_package",
             "settings_key_panel", "home_idle_clock_minutes"};
 
-    /** The theme's config with the owner's keys taken from their own config (null: they had none). */
-    static String merge(String themeJson, String ownJson) throws JSONException {
+    /** A theme's config, with the owner's keys as they are on the TV now, else as they were backed up. */
+    static String merge(String themeJson, String currentJson, String backupJson) throws JSONException {
         JSONObject theme = new JSONObject(themeJson);
-        JSONObject own = ownJson == null ? new JSONObject() : new JSONObject(ownJson);
-        for (String key : OWNER_KEYS) {
-            theme.remove(key);
-            if (own.has(key)) theme.put(key, own.get(key));
-        }
+        for (String key : OWNER_KEYS) theme.remove(key);
+        keep(theme, currentJson, backupJson);
         return theme.toString();
+    }
+
+    /** The backed up config, keeping whatever the owner's keys are now. */
+    static String restore(String backupJson, String currentJson) throws JSONException {
+        JSONObject out = new JSONObject(backupJson);
+        keep(out, currentJson, backupJson);
+        return out.toString();
+    }
+
+    private static void keep(JSONObject into, String currentJson, String backupJson) throws JSONException {
+        JSONObject current = parse(currentJson), backup = parse(backupJson);
+        for (String key : OWNER_KEYS) {
+            if (current.has(key)) into.put(key, current.get(key));
+            else if (backup.has(key)) into.put(key, backup.get(key));
+        }
+    }
+
+    private static JSONObject parse(String json) throws JSONException {
+        return json == null ? new JSONObject() : new JSONObject(json);
     }
 
     static boolean allowed(String path) {

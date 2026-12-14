@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -60,6 +61,32 @@ def badging(apk):
     return m[1], int(m[2])
 
 
+def commits(repo, *paths):
+    return int(subprocess.run(["git", "-C", repo, "rev-list", "--count", "HEAD", "--", *paths],
+                              check=True, capture_output=True, text=True).stdout)
+
+
+def build_launcher(source):
+    """The launcher as published upstream plus launcher.patch: none of this TV's own settings."""
+    with tempfile.TemporaryDirectory() as tmp:
+        tree = Path(tmp) / "source"
+        subprocess.run(["git", "clone", "-q", "--no-hardlinks", source, tree], check=True)
+        subprocess.run(["git", "-C", tree, "apply", ROOT / "launcher.patch"], check=True)
+        gradle = tree / "launcher/app/build.gradle"
+        # Upstream does not bump its number on every change: ours moves with the source and with the patch.
+        version = commits(source) * 100 + commits(ROOT, "launcher.patch")
+        text, changed = re.subn(r"versionCode \d+", f"versionCode {version}", gradle.read_text())
+        if changed != 1:
+            raise RuntimeError("could not set the launcher version")
+        gradle.write_text(text)
+        shutil.copy(build_addon(tree / "launcher"), DIST / "launcher.apk")
+
+
+def app_entry(ident, name, apk):
+    package, version = badging(apk)
+    return entry(apk, "", id=ident, name=name, desc="", package=package, versionCode=version, apk=apk.name)
+
+
 def build_addon(folder):
     # tv-hub signs its release only with a keystore named in the environment: the same debug key as the rest.
     env = dict(os.environ, ANDROID_HOME=str(SDK),
@@ -83,13 +110,19 @@ def signer(apk):
 def build(source):
     shutil.rmtree(DIST, ignore_errors=True)
     DIST.mkdir()
-    catalog = {"base": "", "addons": [], "themes": []}
+    catalog = {"base": "", "apps": [], "addons": [], "themes": []}
     failed = []
 
     # The store itself, whose signing key every add-on has to match.
+    os.environ["STORE_VERSION"] = str(commits(ROOT, "app"))
     store = build_addon(ROOT)
     shutil.copy(store, DIST / "tvloja.apk")
     key = signer(store)
+    build_launcher(source)
+    if signer(DIST / "launcher.apk") != key:
+        raise RuntimeError("the launcher is signed with another key")
+    catalog["apps"] = [app_entry("launcher", "Launcher", DIST / "launcher.apk"),
+                       app_entry("store", "Loja", DIST / "tvloja.apk")]
 
     names = parse_addons((source / "addons/README.md").read_text())
     for folder in sorted(p for p in (source / "addons").iterdir() if (p / "gradlew").exists()):

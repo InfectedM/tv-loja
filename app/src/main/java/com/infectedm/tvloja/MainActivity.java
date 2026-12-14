@@ -33,7 +33,11 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
-    private final List<Item> addons = new ArrayList<>(), themes = new ArrayList<>();
+    private final List<Item> addons = new ArrayList<>(), themes = new ArrayList<>(), apps = new ArrayList<>();
+    /** What "Atualizar tudo" still has to install, one confirmation at a time. */
+    private static final List<Item> queue = new ArrayList<>();
+    private static MainActivity visible;
+    private Button updates;
     private final ExecutorService images = Executors.newFixedThreadPool(2);
     private final ExecutorService work = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -62,6 +66,9 @@ public class MainActivity extends Activity {
         bar.addView(button("Temas", () -> show(themes)));
         bar.addView(button("Repor o meu tema", this::confirmReset));
         bar.addView(button("Atualizar lista", this::load));
+        updates = button("", this::confirmUpdates);
+        updates.setVisibility(View.GONE);
+        bar.addView(updates);
         status = text(14, "#9AA0A6");
         status.setPadding(dp(16), 0, 0, 0);
         bar.addView(status);
@@ -85,6 +92,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        visible = this;
+        markUpdates();
         adapter.notifyDataSetChanged();   // back from the installer: the "installed" marks change
     }
 
@@ -95,6 +104,8 @@ public class MainActivity extends Activity {
                 JSONObject c = new JSONObject(new String(
                         Net.bytes(BuildConfig.CATALOG_URL), StandardCharsets.UTF_8));
                 List<Item> a = items(c.getJSONArray("addons"), false), t = items(c.getJSONArray("themes"), true);
+                JSONArray own = c.optJSONArray("apps");
+                List<Item> p = own == null ? new ArrayList<>() : items(own, false);
                 String b = c.getString("base");
                 ui.post(() -> {
                     base = b;
@@ -102,7 +113,10 @@ public class MainActivity extends Activity {
                     addons.addAll(a);
                     themes.clear();
                     themes.addAll(t);
+                    apps.clear();
+                    apps.addAll(p);
                     show(shown);
+                    markUpdates();
                 });
             } catch (Exception e) {
                 ui.post(() -> status.setText("Sem lista: " + e.getMessage()));
@@ -122,9 +136,46 @@ public class MainActivity extends Activity {
         adapter.notifyDataSetChanged();
     }
 
-    private long installedVersion(Item item) {
+    private List<Item> pending() {
+        return Updates.pending(addons, apps, this::installedVersion);
+    }
+
+    private void markUpdates() {
+        int n = pending().size();
+        updates.setText("Atualizar tudo (" + n + ")");
+        updates.setVisibility(n == 0 ? View.GONE : View.VISIBLE);
+    }
+
+    private void confirmUpdates() {
+        List<Item> found = pending();
+        StringBuilder names = new StringBuilder();
+        for (Item i : found) names.append("\n• ").append(i.name);
+        new AlertDialog.Builder(this).setTitle("Há atualizações")
+                .setMessage("O Android pede confirmação em cada uma." + names)
+                .setNegativeButton("Depois", null)
+                .setPositiveButton("Atualizar", (d, w) -> {
+                    queue.clear();
+                    queue.addAll(found);
+                    next();
+                }).show();
+    }
+
+    private void next() {
+        if (!queue.isEmpty()) fetch(queue.remove(0));
+    }
+
+    /** Called when the system installer finishes. A refusal or failure stops the queue. */
+    static void installed(boolean ok) {
+        if (!ok) queue.clear();
+        else if (visible != null) visible.ui.postDelayed(() -> {
+            visible.markUpdates();
+            visible.next();
+        }, 3000);
+    }
+
+    private long installedVersion(String pkg) {
         try {
-            return getPackageManager().getPackageInfo(item.pkg, 0).getLongVersionCode();
+            return getPackageManager().getPackageInfo(pkg, 0).getLongVersionCode();
         } catch (PackageManager.NameNotFoundException e) {
             return -1;
         }
@@ -138,7 +189,7 @@ public class MainActivity extends Activity {
         if (item.theme) {
             d.setPositiveButton("Aplicar", (x, y) -> fetch(item));
         } else {
-            long have = installedVersion(item);
+            long have = installedVersion(item.pkg);
             if (have < item.versionCode) {
                 d.setPositiveButton(have < 0 ? "Instalar" : "Atualizar", (x, y) -> fetch(item));
             } else {
@@ -168,6 +219,7 @@ public class MainActivity extends Activity {
                     Themes.apply(this, file);
                     return "Tema aplicado. Carrega em Home para ver.";
                 }
+                if (Updates.LAUNCHER.equals(item.pkg)) KeyServices.remember(this);
                 Installer.install(this, file, item.pkg);
                 return null;
             } finally {
@@ -193,6 +245,7 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 android.util.Log.w("TvLoja", "job failed", e);
                 result = "Falhou: " + e.getMessage();
+                queue.clear();
             }
             String text = result;
             ui.post(() -> {
@@ -225,7 +278,7 @@ public class MainActivity extends Activity {
                 cell.addView(name);
             }
             Item item = shown.get(i);
-            boolean installed = !item.theme && installedVersion(item) >= 0;
+            boolean installed = !item.theme && installedVersion(item.pkg) >= 0;
             ((TextView) cell.getChildAt(1)).setText(installed ? "✓ " + item.name : item.name);
             picture((ImageView) cell.getChildAt(0), base + item.image);
             return cell;

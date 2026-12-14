@@ -10,8 +10,9 @@ android {
         applicationId 'com.infectedm.tvloja'
         minSdk 26
         targetSdk 34
-        versionCode 1
-        versionName '1.0'
+        // The publisher passes the number of commits that touched the app, so it only moves when the app does.
+        versionCode((System.getenv('STORE_VERSION') ?: '1') as int)
+        versionName '1.' + (System.getenv('STORE_VERSION') ?: '1')
         buildConfigField 'String', 'CATALOG_URL',
                 '"https://github.com/InfectedM/tv-loja/releases/latest/download/catalog.json"'
     }

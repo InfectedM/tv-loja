@@ -12,10 +12,10 @@ final class Item {
         this.theme = theme;
         id = o.getString("id");
         name = o.getString("name");
-        desc = o.getString("desc");
+        desc = o.optString("desc");
         file = o.getString(theme ? "zip" : "apk");
         sha256 = o.getString("sha256");
-        image = o.getString("image");
+        image = o.optString("image");
         size = o.getLong("size");
         pkg = o.optString("package");
         versionCode = o.optLong("versionCode");
