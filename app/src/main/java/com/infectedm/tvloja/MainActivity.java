@@ -73,7 +73,7 @@ public class MainActivity extends Activity {
         grid.setHorizontalSpacing(dp(16));
         grid.setPadding(0, dp(16), 0, dp(16));
         grid.setClipToPadding(false);
-        grid.setSelector(android.R.drawable.list_selector_background);
+        grid.setSelector(R.drawable.selector);
         grid.setDrawSelectorOnTop(true);
         grid.setAdapter(adapter);
         grid.setOnItemClickListener((p, v, pos, id) -> detail(shown.get(pos)));
@@ -161,7 +161,7 @@ public class MainActivity extends Activity {
     private void fetch(Item item) {
         run(() -> {
             // A name of our own: nothing from the catalog decides where the download is written.
-            File file = File.createTempFile("dl", item.theme ? ".zip" : ".apk", getCacheDir());
+            File file = File.createTempFile("loja-", item.theme ? ".zip" : ".apk", getCacheDir());
             try {
                 Net.verified(base + item.file, item.sha256, file);
                 if (item.theme) {
@@ -191,6 +191,7 @@ public class MainActivity extends Activity {
             } catch (SecurityException e) {
                 result = "Falta uma permissão da Loja (ver README)";
             } catch (Exception e) {
+                android.util.Log.w("TvLoja", "job failed", e);
                 result = "Falhou: " + e.getMessage();
             }
             String text = result;
