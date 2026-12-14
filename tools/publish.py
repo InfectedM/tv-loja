@@ -35,7 +35,7 @@ def parse_themes(text):
 
 
 def needs_pc(script):
-    return bool(re.search(r"pm grant|appops set|cmd notification", script))
+    return bool(re.search(r"pm grant|appops set|cmd notification|settings put", script))
 
 
 def sha256(path):
@@ -61,7 +61,10 @@ def badging(apk):
 
 
 def build_addon(folder):
-    env = dict(os.environ, ANDROID_HOME=str(SDK))
+    # tv-hub signs its release only with a keystore named in the environment: the same debug key as the rest.
+    env = dict(os.environ, ANDROID_HOME=str(SDK),
+               TVHUB_KEYSTORE=str(Path.home() / ".android/debug.keystore"), TVHUB_KEYSTORE_PASSWORD="android",
+               TVHUB_KEY_ALIAS="androiddebugkey", TVHUB_KEY_PASSWORD="android")
     run = subprocess.run(["./gradlew", "assembleRelease", "-q", "--console=plain"], cwd=folder, env=env,
                          capture_output=True, text=True, timeout=900)
     apks = list((folder / "app/build/outputs/apk/release").glob("*.apk"))

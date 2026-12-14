@@ -22,6 +22,7 @@ class ParseTest(unittest.TestCase):
 
     def test_needs_pc(self):
         self.assertTrue(publish.needs_pc("adb shell pm grant x y"))
+        self.assertTrue(publish.needs_pc("settings put secure screensaver_components x"))
         self.assertFalse(publish.needs_pc("adb install -r app.apk"))
 
 
