@@ -14,7 +14,8 @@ adb shell appops set com.infectedm.tvloja REQUEST_INSTALL_PACKAGES allow        
 - O launcher e a loja têm de ser assinados com a mesma chave que os add-ons: a loja recusa outras.
 - Para um tema aparecer ao carregar em Home, o launcher precisa de `launcher.patch`.
 - Antes do primeiro tema, a loja guarda o que a TV tinha; **Repor o meu tema** volta a esse.
-- Um tema nunca muda a dock, as apps escondidas, a app de TV em direto, o painel de definições nem o relógio de inatividade.
+- Um tema nunca muda a dock, as apps escondidas, a app de TV em direto, o painel de definições, o relógio de inatividade
+  nem os atalhos do comando (`app_keys`, `volume_pauses_filter`).
 
 ## Atualizações
 

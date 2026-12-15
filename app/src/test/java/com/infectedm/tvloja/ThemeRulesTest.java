@@ -41,6 +41,17 @@ public class ThemeRulesTest {
         assertEquals("a", o.getJSONArray("dock_apps").getString(0));
     }
 
+    @Test public void theRemotesShortcutsStay() throws Exception {
+        String current = "{\"app_keys\":[\"313:tv.app\"],\"volume_pauses_filter\":true}";
+        JSONObject applied = new JSONObject(ThemeRules.merge(
+                "{\"app_keys\":[\"313:other\"],\"volume_pauses_filter\":false}", current, null));
+        assertEquals("313:tv.app", applied.getJSONArray("app_keys").getString(0));
+        assertTrue(applied.getBoolean("volume_pauses_filter"));
+        JSONObject restored = new JSONObject(ThemeRules.restore("{\"columns\":4}", current));
+        assertEquals("313:tv.app", restored.getJSONArray("app_keys").getString(0));
+        assertTrue(restored.getBoolean("volume_pauses_filter"));
+    }
+
     @Test public void acceptsThemeFiles() {
         assertTrue(ThemeRules.allowed("config.json"));
         assertTrue(ThemeRules.allowed("wallpaper.jpg"));

@@ -7,7 +7,8 @@ import org.json.JSONObject;
 final class ThemeRules {
     /** The owner's choices about apps and behaviour: a theme changes the look, never these. */
     private static final String[] OWNER_KEYS = {"dock_apps", "hidden_apps", "live_tv_package",
-            "settings_key_panel", "home_idle_clock_minutes"};
+            "settings_key_panel", "home_idle_clock_minutes",
+            "app_keys", "volume_pauses_filter"};
 
     /** A theme's config, with the owner's keys as they are on the TV now, else as they were backed up. */
     static String merge(String themeJson, String currentJson, String backupJson) throws JSONException {
