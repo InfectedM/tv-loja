@@ -1,24 +1,39 @@
 diff --git a/launcher/app/src/main/java/com/gathin/tvhome/MainActivity.java b/launcher/app/src/main/java/com/gathin/tvhome/MainActivity.java
-index 8c17657e..cc7a8f2e 100644
+index 8c17657e..777df9e8 100644
 --- a/launcher/app/src/main/java/com/gathin/tvhome/MainActivity.java
 +++ b/launcher/app/src/main/java/com/gathin/tvhome/MainActivity.java
-@@ -95,6 +95,7 @@ import java.util.Set;
+@@ -95,6 +95,21 @@ import java.util.Set;
   * tvOS style home: black, a pinned dock row, an app grid, and one glass highlight that springs between tiles.
   */
  public class MainActivity extends Activity implements AppAdapter.TileListener {
 +    private String themeRevision = "";
++    /** Home started before storage was mounted, as when the TV restarts: look for the theme until then; 0 is never. */
++    private long themeWaitUntil;
++    private final Runnable themeWait = new Runnable() {
++        @Override
++        public void run() {
++            if (!resumed || SystemClock.elapsedRealtime() > themeWaitUntil) return;
++            // Not while an app waits for the network to open at boot: a rebuild would forget it.
++            if (startPending == null && !themeRevision.equals(themeRevision())) {
++                recreate();
++                return;
++            }
++            handler.postDelayed(this, 1000);
++        }
++    };
      @Override
      protected void attachBaseContext(android.content.Context base) {
          super.attachBaseContext(LauncherLocale.wrap(base));   // locale
-@@ -472,6 +473,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -472,6 +487,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
          setContentView(R.layout.activity_main);
          density = getResources().getDisplayMetrics().density;
          // config.xml, overlaid by config.json from a pushed theme (see Config and tools/theme.sh).
 +        themeRevision = themeRevision();
++        if (!storageMounted()) themeWaitUntil = SystemClock.elapsedRealtime() + 60_000;
          Config cfg = Config.load(this);
          homeAppKeys = RemoteKeys.parseAppKeys(cfg.appKeys);
          clockFormat = cfg.clockFormat;
-@@ -1139,6 +1141,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -1139,6 +1156,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
              recreate();
              return;
          }
@@ -27,14 +42,21 @@ index 8c17657e..cc7a8f2e 100644
 +            recreate();
 +            return;
 +        }
++        handler.removeCallbacks(themeWait);
++        if (themeWaitUntil > 0) handler.postDelayed(themeWait, 1000);
          restartIdleClock();
          promptsPaused = false;
          if (grid.getAdapter() == null) grid.setAdapter(adapter);   // dropped by onTrimMemory
-@@ -1187,6 +1194,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -1187,6 +1211,22 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
          }
      }
  
++    private static boolean storageMounted() {
++        return Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState());
++    }
++
 +    private String themeRevision() {
++        if (!storageMounted()) return "";
 +        java.io.File dir = Config.dir(this);
 +        if (dir == null) return "";
 +        try {
@@ -48,6 +70,14 @@ index 8c17657e..cc7a8f2e 100644
      /** Launcher settings' change count (Config.SETTINGS_REVISION_KEY); onResume rebuilds Home when it moved. */
      private long settingsRevision() {
          return getSharedPreferences(Config.SETTINGS_NAME, MODE_PRIVATE).getLong(Config.SETTINGS_REVISION_KEY, 0);
+@@ -1344,6 +1384,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+         super.onPause();
+         resumed = false;
+         inFront = false;
++        handler.removeCallbacks(themeWait);
+         // No UP reaches a paused Home, so a vendor-key hold it saw go down would still open its app later.
+         // Only Home's own share is dropped: a key service that saw the same DOWN keeps its hold.
+         RemoteKeys.release(this);
 diff --git a/launcher/app/src/main/java/com/gathin/tvhome/ThemeProvider.java b/launcher/app/src/main/java/com/gathin/tvhome/ThemeProvider.java
 index 183f9c18..60104001 100644
 --- a/launcher/app/src/main/java/com/gathin/tvhome/ThemeProvider.java
